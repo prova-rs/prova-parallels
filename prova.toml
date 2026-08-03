@@ -21,5 +21,5 @@ prova = ">= 0.16"
 # Resolve THIS package from its own directory, so the self-tests can `require("parallels")` exactly as
 # a consumer would. A CONSUMER instead pins it by source — a released tag:
 #   parallels = { git = "https://github.com/prova-rs/prova-parallels", tag = "v1" }
-[packages]
+[dependencies]
 parallels = { path = "." }
