@@ -1,25 +1,24 @@
 # prova-parallels
 
-A plugin for [Prova](https://github.com/prova-rs/prova) — provision a Parallels VM as a **topology**,
+A package for [Prova](https://github.com/prova-rs/prova) — provision a Parallels VM as a **topology**,
 to black-box test a full-OS target Docker can't contain: a systemd unit, a kernel module, a whole
 install, a Windows box.
 
-In Prova a **package** is one `prova.toml`-rooted unit; it can act as a **plugin** (exports a
-namespace) and a **suite** (runs its own proofs). This repo is such a package — the factory lives in
-`init.lua`, its proofs in `tests/`. It drives `prlctl` through `shell.run` (zero native code) and is
+In Prova a **package** is one `prova.toml`-rooted unit that exports a namespace and runs its own
+proofs. The factory lives in `init.lua`, its proofs in `proofs/`. It drives `prlctl` through `shell.run` (zero native code) and is
 gated on `prlctl`, so it skips cleanly off a Parallels host.
 
 ## Use it
 
-Declare it in your project's `prova.toml`, pinned to a released tag, and register the topology it
+Declare it in your project's `prova.toml` (prova 0.30 or later), pinned to a released tag, and register the topology it
 advertises — passing the base template to clone via `options`:
 
 ```toml
-[plugins]
-parallels = { git = "https://github.com/prova-rs/prova-parallels", tag = "v1" }
+[dependencies]
+parallels = "prova-rs/prova-parallels@v1"
 
 [topologies]
-vm = { plugin = "parallels", topology = "vm", options = { image = "ubuntu-24.04" } }
+vm = { package = "parallels", topology = "vm", options = { image = "ubuntu-24.04" } }
 ```
 
 Then `prova up vm` stands up a VM (and skips cleanly where `prlctl` isn't on PATH). In a test, use the
@@ -49,12 +48,30 @@ Parallels Desktop (`prlctl` on PATH) and a base VM template to clone. Gate anyth
 with `requires = { "prlctl" }` so it skips where Parallels is absent. The real-provisioning self-test
 also reads `PROVA_PARALLELS_IMAGE` (a template name) and skips without it.
 
+## Design
+
+The package's contract lives in [`docs/design/contract.md`](docs/design/contract.md), declared as
+Prova's spec source in `prova.toml`. Each normative statement there carries a `<!-- claim: id -->`
+anchor, and each proof in `proofs/` names the claims it proves with `covers`.
+
+Most claims are proven everywhere, CI included, against a scripted `prlctl` that records each call
+and answers as Parallels would. That proves the commands the package sends and how it handles each
+answer, but not that real Parallels behaves as scripted. One claim, `provisions-a-guest`, needs a
+Parallels host and a template in `PROVA_PARALLELS_IMAGE`, and CI can't run it. So CI checks each of
+the other claims by address with `prova attest <claim>`, and `prova attest` with no address passes
+only on a Parallels host.
+
 ## Develop
 
 ```bash
-prova                        # run the self-test in tests/ (hermetic; VM test skips without prlctl)
-prova plugin lint init.lua   # check the plugin conforms to the namespacing grammar
+prova                        # run proofs/ (the VM proof skips without prlctl and a template)
+prova package lint init.lua  # check the namespacing grammar
+prova attest                 # every claim proven; passes only on a Parallels host
+prova specs backfill         # every proof backed by a claim
 ```
+
+When you change the API, update the contract first, then the proof that covers the claim, then the
+code.
 
 The **Test** workflow runs the self-test on every push; the **Release** workflow (dispatched
 manually) tags the next version so consumers can pin `prova-rs/prova-parallels@vX.Y.Z`.

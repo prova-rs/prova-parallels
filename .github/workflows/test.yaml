@@ -14,10 +14,22 @@ jobs:
       # Installs a released prova, puts it on PATH, and runs the suite in prova.toml. The generated
       # self-test is hermetic; tests you add that provision a real resource gate on `requires` and
       # skip cleanly here unless you also stand that resource up (Docker is available on the runner).
-      - name: Run the plugin's self-test
+      - name: Run the package's self-test
         uses: prova-rs/run-action@v1
 
-      # prova is now on PATH — check the plugin conforms to the namespacing grammar.
-      - name: Lint the plugin
-        run: prova plugin lint init.lua
+      # prova is now on PATH — check the package conforms to the namespacing grammar.
+      - name: Lint the package
+        run: prova package lint init.lua
+
+      # The design docs are the spec (docs/design/). A runner has no Parallels, so the claim that
+      # needs a real VM (provisions-a-guest) can't be proven here. Attest every other claim by
+      # address; a bare `prova attest` passes only on a Parallels host.
+      - name: Every claim this runner can prove, proven
+        run: |
+          for claim in namespace image-required linked-clone teardown ready-when-returned run ip; do
+            prova attest "$claim"
+          done
+
+      - name: Every proof backed by a claim
+        run: prova specs backfill
 

@@ -1,15 +1,15 @@
--- Parallels topology plugin — provision a Parallels VM as a topology.
+-- Parallels topology package — provision a Parallels VM as a topology.
 --
 -- A VM is where you black-box test a full-OS target Docker can't contain: a systemd unit, a kernel
 -- module, a whole install, a Windows box. This drives `prlctl` via `shell.run` — the same shape as
--- the docker-exec plugins, just a different CLI. It is gated by `requires = { "prlctl" }` in the
+-- the docker-exec packages, just a different CLI. It is gated by `requires = { "prlctl" }` in the
 -- advertisement (prova.toml), so on a machine without Parallels Desktop it skips cleanly rather than
 -- failing deep in a factory.
 --
--- STATUS: the STRUCTURE (loads, advertises `vm`, gates on `prlctl`) is proven hermetically in this
--- repo's proofs. The `prlctl` provisioning below runs only where `prlctl` is on PATH — a Parallels
--- host — and is exercised there by the `requires = { "prlctl" }` proof. Verify it on such a host
--- before leaning on it; the surrounding contract is what this incubation nails down.
+-- STATUS: the commands this sends and how it handles each answer are proven everywhere against a
+-- scripted prlctl (docs/design/contract.md). Real provisioning is proven only on a Parallels host
+-- with PROVA_PARALLELS_IMAGE set, and no such run is on record yet: until 2026-12-03 the readiness
+-- wait never returned (it asserted instead of returning), so every real provision timed out.
 
 local parallels = {}
 
@@ -43,9 +43,11 @@ function parallels.vm(ctx, opts)
 	assert(shell.run({ "prlctl", "start", clone }):ok(), "prlctl start " .. clone .. " failed")
 
 	-- Readiness: retry an exec until the guest tools answer. Don't sleep — retry the real thing.
+	-- `prova.retry` waits for a TRUTHY RETURN, so the closure returns the answer; an assert alone
+	-- returns nothing, and every provision timed out with a healthy guest.
 	prova.retry(function()
-		assert(shell.run({ "prlctl", "exec", clone, "true" }):ok(), "guest not ready")
-	end, { timeout = opts.timeout or "120s" })
+		return shell.run({ "prlctl", "exec", clone, "true" }):ok()
+	end, { timeout = opts.timeout or "120s", message = "guest " .. clone .. " never answered prlctl exec" })
 
 	local vm = { name = clone }
 
